@@ -32,6 +32,8 @@ class MainActivity : ComponentActivity() {
         var raw by remember { mutableStateOf<ByteArray?>(null) }
         var name by remember { mutableStateOf("user1") }
         var status by remember { mutableStateOf("Pilih file user1, user2, atau user3.") }
+        var source by remember { mutableStateOf<Uri?>(null) }
+        var backedUp by remember { mutableStateOf(false) }
         var busy by remember { mutableStateOf(false) }
         val scope = rememberCoroutineScope()
 
@@ -42,36 +44,47 @@ class MainActivity : ComponentActivity() {
                 busy = false
             }
         }
-        fun write(uri: Uri, bytes: ByteArray) =
+        // Tulis lalu baca ulang; true hanya kalau isinya sama persis.
+        fun writeVerified(uri: Uri, bytes: ByteArray): Boolean {
             contentResolver.openOutputStream(uri, "wt")!!.use { it.write(bytes) }
+            return contentResolver.openInputStream(uri)!!.use { it.readBytes() }.contentEquals(bytes)
+        }
 
         val open = rememberLauncherForActivityResult(OpenDocument()) { uri ->
             if (uri != null) task {
                 save = null
-                val (bytes, decoded) = withContext(Dispatchers.Default) {
+                raw = null
+                backedUp = false
+                val (bytes, decoded) = withContext(Dispatchers.IO) {
                     val b = contentResolver.openInputStream(uri)!!.use { it.readBytes() }
                     b to Codec.decrypt(b)
                 }
-                raw = bytes
-                save = decoded
                 contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
                     ?.use { if (it.moveToFirst()) name = it.getString(0) }
+                source = uri
+                raw = bytes
+                save = decoded
                 status = if (decoded == null) "Bukan save userX MH4U, atau checksum tidak cocok."
-                    else "Berhasil dibaca."
+                    else "Berhasil dibaca. Buat backup dulu."
             }
         }
         val backup = rememberLauncherForActivityResult(CreateDocument("application/octet-stream")) { uri ->
-            if (uri != null) task { write(uri, raw!!); status = "Backup tersimpan." }
-        }
-        val saveAs = rememberLauncherForActivityResult(CreateDocument("application/octet-stream")) { uri ->
             if (uri != null) task {
-                withContext(Dispatchers.Default) {
-                    write(uri, Codec.encrypt(save!!))
-                    val back = contentResolver.openInputStream(uri)!!.use { it.readBytes() }
-                    check(Codec.decrypt(back) != null) { "verifikasi gagal, pakai file backup" }
-                }
-                status = "Tersimpan dan terverifikasi."
+                val original = raw ?: error("buka ulang save")
+                check(withContext(Dispatchers.IO) { writeVerified(uri, original) }) { "backup tidak cocok" }
+                backedUp = true
+                status = "Backup tersimpan dan terverifikasi."
             }
+        }
+        fun overwrite() = task {
+            val target = source ?: error("buka ulang save")
+            val current = save ?: error("buka ulang save")
+            val (ok, same) = withContext(Dispatchers.IO) {
+                val out = Codec.encrypt(current)
+                writeVerified(target, out) to out.contentEquals(raw)
+            }
+            check(ok) { "verifikasi gagal, pulihkan dari file backup" }
+            status = "Tersimpan. Identik dengan file asli: " + if (same) "ya." else "tidak."
         }
 
         Column(Modifier.safeDrawingPadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -83,7 +96,7 @@ class MainActivity : ComponentActivity() {
                 val hunter = String(s.data, 8, 24, Charsets.UTF_16LE).substringBefore('\u0000')
                 Text("Hunter: $hunter\nHR: ${Codec.u32(s.data, 8 + 0x2C)}\nZenny: ${Codec.u32(s.data, 8 + 0x34)}")
                 OutlinedButton({ backup.launch("$name.bak") }, enabled = !busy) { Text("Simpan backup asli") }
-                Button({ saveAs.launch(name) }, enabled = !busy) { Text("Simpan save") }
+                Button({ overwrite() }, enabled = !busy && backedUp) { Text("Timpa save asli") }
             }
         }
     }

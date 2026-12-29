@@ -1,0 +1,5 @@
+build/
+.gradle/
+user[123]*
+*.jks
+RENCANA*.md

@@ -21,7 +21,7 @@ android {
             debug {
                 storeFile file(ks)
                 storePassword System.getenv('KEYSTORE_PASSWORD')
-                keyAlias 'botw'
+                keyAlias 'mh4u'
                 keyPassword System.getenv('KEYSTORE_PASSWORD')
             }
         }

@@ -13,8 +13,8 @@ android {
         applicationId 'io.github.jvrs0.mh4u'
         minSdk 26
         targetSdk 34
-        versionCode 5
-        versionName '0.5.0'
+        versionCode 6
+        versionName '0.6.0'
     }
     if (ks) {
         signingConfigs {
@@ -26,6 +26,7 @@ android {
             }
         }
     }
+    sourceSets { main { assets.srcDirs += ['../../assets'] } }
     buildTypes { release { signingConfig signingConfigs.debug } }
     buildFeatures { compose true }
     compileOptions {

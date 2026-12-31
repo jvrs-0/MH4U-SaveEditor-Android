@@ -13,3 +13,15 @@ class ItemBoxTest {
         assertArrayEquals(data, ItemBox.set(out, 0, 300, 0))
     }
 }
+
+class ItemBulkTest {
+    @Test
+    fun mergeKeepsTotalAndPouchStaysSeparate() {
+        var d = ItemBox.set(ByteArray(Codec.SIZE), 3, 8, 60)
+        d = ItemBox.set(d, 9, 8, 50)
+        assertEquals(listOf(99, 11), ItemBox.read(ItemBox.merge(d)).map { it.count })
+        val p = ItemBox.set(d, 0, 8, 5, ItemBox.POUCHES[3])
+        assertEquals(ItemBox.read(d), ItemBox.read(p))
+        assertArrayEquals(d, ItemBox.clearPouches(p))
+    }
+}

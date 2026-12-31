@@ -27,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.*
@@ -57,7 +58,11 @@ class MainActivity : ComponentActivity() {
         var form by remember { mutableStateOf(Profile("", "", "", "")) }
         var confirm by remember { mutableStateOf(false) }
         var work by remember { mutableStateOf<ByteArray?>(null) }
-        val names = remember { assets.open("items.txt").bufferedReader().readLines() }
+        val items = remember {
+            fun lines(f: String) = assets.open(f).bufferedReader().readLines()
+            ItemData(lines("items.txt"), lines("item-meta.txt"))
+        }
+        val history = remember { mutableStateListOf<ByteArray>() }
         val scope = rememberCoroutineScope()
 
         fun task(block: suspend () -> Unit) {
@@ -78,6 +83,8 @@ class MainActivity : ComponentActivity() {
                 save = null
                 raw = null
                 work = null
+                history.clear()
+                tab = 0
                 backedUp = false
                 val (bytes, decoded) = withContext(Dispatchers.IO) {
                     val b = contentResolver.openInputStream(uri)!!.use { it.readBytes() }
@@ -115,95 +122,70 @@ class MainActivity : ComponentActivity() {
             save = next
             form = Profile.read(data)
             work = data
+            history.clear()
             status = "Tersimpan. Identik dengan file asli: " + if (same) "ya." else "tidak."
         }
 
         val tabs = listOf("👤" to "Profil", "🎒" to "Item", "🛡️" to "Equipment", "☰" to "Lainnya")
         fun openSave() = open.launch(arrayOf("*/*"))
 
-        Scaffold(
-            modifier = Modifier.background(Brush.verticalGradient(listOf(Color(0xFF0F3057), Navy))).drawBehind {
-                fun orb(x: Float, y: Float, r: Float, c: Color) {
-                    val at = Offset(size.width * x, size.height * y)
-                    drawCircle(Brush.radialGradient(listOf(c, Color.Transparent), at, size.width * r), size.width * r, at)
+        Column(
+            Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF0E2C45), Navy)))
+                .statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("MH4U Save Editor", style = MaterialTheme.typography.headlineSmall, color = Accent)
+                    Text(if (save == null) "Monster Hunter 4 Ultimate · 3DS" else name, color = Muted)
                 }
-                orb(0.95f, 0.18f, 0.55f, Accent.copy(alpha = 0.35f))
-                orb(0.0f, 0.55f, 0.6f, Color(0x5530D5C8))
-                orb(0.8f, 0.88f, 0.5f, Color(0x553D6BFF))
-            },
-            containerColor = Color.Transparent,
-            bottomBar = {
-                NavigationBar(
-                    Modifier.padding(12.dp).navigationBarsPadding().clip(RoundedCornerShape(32.dp)),
-                    containerColor = Color.White.copy(alpha = 0.1f), windowInsets = WindowInsets(0)
-                ) {
-                    tabs.forEachIndexed { index, (icon, label) ->
-                        NavigationBarItem(tab == index, { tab = index },
-                            icon = { Text(icon) }, label = { Text(label) })
-                    }
-                }
+                OutlinedButton({ about = true }) { Text("ⓘ") }
             }
-        ) { padding ->
-            Column(
-                Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("MH4U", style = MaterialTheme.typography.headlineMedium)
-                        Text("Editor save · 3DS", color = Muted)
+            Button({ openSave() }, Modifier.fillMaxWidth(), enabled = !busy) { Text("📂 Buka Save") }
+            if (busy || source != null || status.startsWith("Gagal") || status.startsWith("Bukan"))
+                Text(if (busy) "Memproses..." else status, color = Muted)
+            val s = save
+            val data = work
+            if (s == null || data == null) {
+                Glass { Text("Buka user1, user2, atau user3 untuk membuka menu.", textAlign = TextAlign.Center) }
+            } else {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    tabs.forEachIndexed { index, (icon, label) ->
+                        Column(
+                            Modifier.weight(1f).clip(RoundedCornerShape(18.dp))
+                                .background(if (tab == index) Accent else Color.White.copy(alpha = 0.09f))
+                                .clickable { tab = index }.padding(vertical = 8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(icon, fontSize = 22.sp)
+                            Text(label, fontSize = 11.sp, maxLines = 1, color = if (tab == index) Navy else Muted)
+                        }
                     }
-                    OutlinedButton({ openSave() }, enabled = !busy) { Text("📂") }
-                    Spacer(Modifier.width(8.dp))
-                    OutlinedButton({ about = true }) { Text("ⓘ") }
                 }
-                Column(Modifier.fillMaxWidth().padding(vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("MONSTER HUNTER 4 ULTIMATE", color = Muted, textAlign = TextAlign.Center)
-                    Text("SAVE EDITOR", color = Accent, fontSize = 34.sp, fontWeight = FontWeight.Black)
+                fun edit(next: ByteArray) {
+                    if (next.contentEquals(data)) return
+                    history.add(data)
+                    if (history.size > 30) history.removeAt(0)
+                    work = next
                 }
-                if (tab == 0) {
-                    Glass {
-                        val s = save
-                        if (s == null) {
-                            Text("Belum ada file yang dibuka", style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
-                            Text("Buka user1, user2, atau user3 untuk mulai.", color = Muted, textAlign = TextAlign.Center)
-                        } else {
-                            val saved = Profile.read(s.data)
-                            Text(saved.name, style = MaterialTheme.typography.titleLarge)
-                            Field("Nama (maks 10)", form.name) { form = form.copy(name = it.take(10)) }
-                            Field("Zenny", form.zenny, true) { form = form.copy(zenny = it) }
-                            Field("HR (1-999)", form.hr, true) { form = form.copy(hr = it) }
-                            Field("HR Points", form.hrp, true) { form = form.copy(hrp = it) }
-                            if (form.applyTo(s.data) == null) Text("Ada isian tidak valid.", color = Warn)
-                        }
-                        if (busy || source != null || status.startsWith("Gagal") || status.startsWith("Bukan"))
-                            Text(if (busy) "Memproses..." else status, color = Muted, textAlign = TextAlign.Center)
-                        Button({ openSave() }, Modifier.fillMaxWidth(), enabled = !busy) { Text("Buka Save") }
-                        if (s != null) {
-                            OutlinedButton({ backup.launch("$name.bak") }, Modifier.fillMaxWidth(), enabled = !busy) { Text("Simpan backup asli") }
-                            Button({ confirm = true }, Modifier.fillMaxWidth(), enabled = !busy && backedUp && form.applyTo(s.data) != null) { Text("Timpa save asli") }
-                        }
-                    }
-                    Glass {
-                        Text("Fitur editor", fontWeight = FontWeight.Bold)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf("👤\nProfil\nAktif", "🛡️\nEquipment\nSegera", "🐱\nPalico\nSegera").forEach {
-                                Box(Modifier.weight(1f)) { Glass { Text(it, textAlign = TextAlign.Center, fontSize = 13.sp) } }
-                            }
-                        }
-                    }
-                } else if (tab == 1) {
-                    val data = work
-                    val original = save
-                    Glass {
-                        if (data == null || original == null) Text("Buka save dulu di tab Profil.", color = Muted)
-                        else ItemTab(data, names, data !== original.data, { work = it }) { work = original.data }
-                    }
-                } else {
-                    Glass {
-                        Text(tabs[tab].second, style = MaterialTheme.typography.titleLarge)
-                        Text("Segera", color = Muted)
-                    }
+                Glass {
+                    if (tab == 0) {
+                        Field("Nama (maks 10)", form.name) { form = form.copy(name = it.take(10)) }
+                        Field("Zenny", form.zenny, true) { form = form.copy(zenny = it) }
+                        Field("HR (1-999)", form.hr, true) { form = form.copy(hr = it) }
+                        Field("HR Points", form.hrp, true) { form = form.copy(hrp = it) }
+                        if (form.applyTo(data) == null) Text("Ada isian tidak valid.", color = Warn)
+                    } else if (tab == 1) ItemTab(data, items) { edit(it) }
+                    else Text("${tabs[tab].second}: segera", color = Muted)
+                }
+                Glass {
+                    OutlinedButton({ work = history.removeAt(history.lastIndex) }, Modifier.fillMaxWidth(),
+                        enabled = !busy && history.isNotEmpty()) { Text("↶ Urungkan item") }
+                    OutlinedButton({ history.clear(); work = s.data; form = Profile.read(s.data) }, Modifier.fillMaxWidth(),
+                        enabled = !busy) { Text("Reset semua perubahan") }
+                    OutlinedButton({ backup.launch("$name.bak") }, Modifier.fillMaxWidth(), enabled = !busy) { Text("Simpan backup asli") }
+                    Button({ confirm = true }, Modifier.fillMaxWidth(),
+                        enabled = !busy && backedUp && form.applyTo(data) != null) { Text("Timpa save asli") }
                 }
             }
         }
@@ -216,7 +198,11 @@ class MainActivity : ComponentActivity() {
                     .joinToString("\n") { "${it.first}: ${it.second.first} → ${it.second.second}" }
                 val data = work ?: s.data
                 val slots = (0 until ItemBox.SLOTS).count { ItemBox.slot(data, it) != ItemBox.slot(s.data, it) }
-                val summary = listOf(changes, if (slots > 0) "Item Box: $slots slot berubah" else "")
+                val pouch = ItemBox.POUCHES.sumOf { base ->
+                    (0 until ItemBox.POUCH_SLOTS).count { ItemBox.slot(data, it, base) != ItemBox.slot(s.data, it, base) }
+                }
+                val summary = listOf(changes, if (slots > 0) "Item Box: $slots slot berubah" else "",
+                    if (pouch > 0) "Pouch: $pouch slot berubah" else "")
                     .filter { it.isNotEmpty() }.joinToString("\n")
                 AlertDialog(
                     onDismissRequest = { confirm = false },
@@ -231,52 +217,8 @@ class MainActivity : ComponentActivity() {
             onDismissRequest = { about = false },
             confirmButton = { TextButton({ about = false }) { Text("Tutup") } },
             title = { Text("MH4U Save Editor") },
-            text = { Text("Versi 0.5.0. Berdasarkan mh4edit dan MH4U Database (MIT).") }
+            text = { Text("Versi 0.6.0. Berdasarkan mh4edit dan MH4U Database (MIT).") }
         )
-    }
-
-    @Composable
-    private fun ItemTab(data: ByteArray, names: List<String>, changed: Boolean,
-                        onChange: (ByteArray) -> Unit, onReset: () -> Unit) {
-        var query by remember { mutableStateOf("") }
-        var count by remember { mutableStateOf("99") }
-        var message by remember { mutableStateOf("") }
-        fun nameOf(id: Int) = names.getOrNull(id) ?: "ID $id"
-        val q = query.trim()
-
-        Text("Item Box", style = MaterialTheme.typography.titleLarge)
-        Field("Cari nama item", query) { query = it }
-        Field("Jumlah untuk ditambah (1-99)", count, true) { count = it }
-        if (q.isNotEmpty()) {
-            val found = names.indices.asSequence().filter {
-                it > 0 && names[it].contains(q, true) && !names[it].startsWith("dummy", true) && !names[it].startsWith("Invalid Message") && names[it] != "(None)"
-            }.take(8).toList()
-            found.forEach { id ->
-                OutlinedButton({
-                    val n = count.toIntOrNull()?.takeIf { it in 1..99 }
-                    if (n == null) message = "Jumlah harus 1-99."
-                    else {
-                        val next = ItemBox.add(data, id, n)
-                        if (next == null) message = "Item Box penuh."
-                        else { onChange(next); message = "${nameOf(id)} × $n. Simpan lewat tab Profil." }
-                    }
-                }, Modifier.fillMaxWidth()) { Text("+ ${nameOf(id)}") }
-            }
-        }
-        if (message.isNotEmpty()) Text(message, color = Muted)
-        if (changed) TextButton({ onReset(); message = "" }) { Text("Batalkan perubahan item") }
-
-        val owned = ItemBox.read(data).filter { nameOf(it.id).contains(q, true) }
-        Text("${owned.size} slot terisi" + if (owned.size > 50) " (tampil 50, pakai pencarian)" else "", color = Muted)
-        owned.take(50).forEach { s ->
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("${nameOf(s.id)} × ${s.count}", Modifier.weight(1f))
-                TextButton({
-                    count.toIntOrNull()?.takeIf { it in 1..99 }?.let { onChange(ItemBox.set(data, s.index, s.id, it)) }
-                }) { Text("Ubah") }
-                TextButton({ onChange(ItemBox.set(data, s.index, 0, 0)) }) { Text("✕") }
-            }
-        }
     }
 
     @Composable
@@ -298,15 +240,16 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    @Composable
-    private fun Field(label: String, value: String, number: Boolean = false, onChange: (String) -> Unit) {
+}
+
+@Composable
+fun Field(label: String, value: String, number: Boolean = false, onChange: (String) -> Unit) {
         OutlinedTextField(value, onChange, Modifier.fillMaxWidth(), label = { Text(label) }, singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = if (number) KeyboardType.Number else KeyboardType.Text))
-    }
 }
 
 private val Warn = Color(0xFFFFB454)
-private val Navy = Color(0xFF08111F)
-private val Accent = Color(0xFF5BB8FF)
+private val Navy = Color(0xFF071521)
+private val Accent = Color(0xFF5FE3FF)
 private val Ink = Color(0xFFEAF3FF)
 private val Muted = Color(0xFF9DB4CC)

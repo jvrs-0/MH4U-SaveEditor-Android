@@ -193,7 +193,7 @@ fun EquipTab(d: ByteArray, onChange: (ByteArray) -> Unit) {
         TextButton({ onChange(Equip.set(d, selected, 0, 0)); selected = -1 }) { Text("Hapus equipment") }
         return
     }
-    val types = GROUPS[group].second
+    val types = GROUPS.getOrNull(group)?.second.orEmpty()
     ScrollableTabRow(group, edgePadding = 0.dp) {
         (GROUPS.map { it.first } + "Dipakai" + "Set").forEachIndexed { i, title ->
             Tab(group == i, { group = i; filter = 0; page = 0 }, text = { Text(title) })

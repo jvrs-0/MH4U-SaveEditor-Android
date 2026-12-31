@@ -25,6 +25,21 @@ object Equip {
     const val START = 8 + 0x173E
     const val SIZE = 28
     const val SLOTS = 1400
+    const val WORN = 8 + 0x104
+
+    /** ids urut Head, Chest, Arms, Waist, Legs; 0 = tidak ada. null jika slot kosong kurang. */
+    fun addSet(d: ByteArray, ids: List<Int>, wear: Boolean): ByteArray? {
+        val pieces = listOf(5, 1, 2, 3, 4).zip(ids).filter { it.second > 0 }
+        val free = (0 until SLOTS).filter { type(d, it) == 0 }.take(pieces.size)
+        if (free.size < pieces.size) return null
+        var out = d
+        pieces.zip(free).forEach { (piece, slot) ->
+            out = set(out, slot, piece.first, piece.second)
+            // indeks loadout: senjata 0, armor = nomor jenisnya
+            if (wear) out = put(out, WORN + piece.first * 2, slot)
+        }
+        return out
+    }
     fun at(i: Int) = START + i * SIZE
     fun type(d: ByteArray, i: Int) = d[at(i)].toInt() and 255
 
@@ -93,6 +108,39 @@ private fun Picker(label: String, list: List<String>, id: Int, onPick: (Int) -> 
 private val GROUPS = listOf("Armor" to listOf(1, 2, 3, 4, 5), "Senjata" to (7..20).toList(), "Talisman" to listOf(6))
 
 @Composable
+private fun SetList(d: ByteArray, all: List<List<String>>, onChange: (ByteArray) -> Unit) {
+    val sets = names("sets").map { it.split("|") }
+    var q by remember { mutableStateOf("") }
+    var chosen by remember { mutableStateOf<List<String>?>(null) }
+    var info by remember { mutableStateOf("") }
+    fun title(s: List<String>) = s[0] + when (s[1]) { "B" -> " (Blademaster)"; "G" -> " (Gunner)"; else -> "" }
+    fun pieces(s: List<String>) = listOf(5, 1, 2, 3, 4).zip(s.drop(2).map { it.toInt() })
+        .filter { it.second > 0 }.map { (t, id) -> all[t - 1].getOrNull(id) ?: "ID $id" }
+    Field("Cari set atau nama armor", q) { q = it }
+    val found = sets.filter { s -> title(s).contains(q, true) || pieces(s).any { it.contains(q, true) } }
+    Text(info.ifEmpty { "${found.size} set" + if (found.size > 40) ", tampil 40" else "" })
+    found.take(40).forEach { s ->
+        Column(Modifier.fillMaxWidth().clickable { chosen = s }.padding(vertical = 10.dp)) {
+            Text(title(s))
+            Text(pieces(s).firstOrNull() ?: "", style = MaterialTheme.typography.bodySmall)
+        }
+        HorizontalDivider()
+    }
+    chosen?.let { s ->
+        fun add(wear: Boolean) {
+            val next = Equip.addSet(d, s.drop(2).map { it.toInt() }, wear)
+            if (next != null) onChange(next)
+            info = if (next != null) "${title(s)} ditambahkan" else "Slot kosong tidak cukup"
+            chosen = null
+        }
+        AlertDialog(onDismissRequest = { chosen = null }, title = { Text(title(s)) },
+            text = { Text(pieces(s).joinToString("\n")) },
+            confirmButton = { TextButton({ add(true) }) { Text("Tambah & pakai") } },
+            dismissButton = { TextButton({ add(false) }) { Text("Tambah saja") } })
+    }
+}
+
+@Composable
 fun EquipTab(d: ByteArray, onChange: (ByteArray) -> Unit) {
     var selected by remember { mutableIntStateOf(-1) }
     var filter by remember { mutableIntStateOf(0) }
@@ -146,8 +194,24 @@ fun EquipTab(d: ByteArray, onChange: (ByteArray) -> Unit) {
         return
     }
     val types = GROUPS[group].second
-    TabRow(group) {
-        GROUPS.forEachIndexed { i, g -> Tab(group == i, { group = i; filter = 0; page = 0 }, text = { Text(g.first) }) }
+    ScrollableTabRow(group, edgePadding = 0.dp) {
+        (GROUPS.map { it.first } + "Dipakai" + "Set").forEachIndexed { i, title ->
+            Tab(group == i, { group = i; filter = 0; page = 0 }, text = { Text(title) })
+        }
+    }
+    if (group == 3) {
+        listOf("Senjata" to 0, "Head" to 5, "Chest" to 1, "Arms" to 2, "Waist" to 3, "Legs" to 4, "Talisman" to 6).forEach { (title, w) ->
+            val options = List(Equip.SLOTS) {
+                val t = Equip.type(d, it)
+                if (if (w == 0) t in 7..20 else t == w) label(it) else ""
+            }
+            Picker(title, options, Codec.u16(d, Equip.WORN + w * 2)) { onChange(Equip.put(d, Equip.WORN + w * 2, it)) }
+        }
+        return
+    }
+    if (group == 4) {
+        SetList(d, all, onChange)
+        return
     }
     if (types.size > 1) Row(Modifier.horizontalScroll(rememberScrollState())) {
         FilterChip(filter == 0, { filter = 0; page = 0 }, label = { Text("Semua") })

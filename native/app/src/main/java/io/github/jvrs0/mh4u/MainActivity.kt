@@ -216,7 +216,8 @@ class MainActivity : ComponentActivity() {
                 val gear = (0 until Equip.SLOTS).count { i ->
                     (Equip.at(i) until Equip.at(i) + Equip.SIZE).any { data[it] != s.data[it] }
                 }
-                val summary = listOf(changes, if (gear > 0) "Equipment: $gear slot berubah" else "", if (slots > 0) "Item Box: $slots slot berubah" else "",
+                val summary = listOf(changes, if (gear > 0) "Equipment: $gear slot berubah" else "",
+                    if ((Equip.WORN until Equip.WORN + 14).any { data[it] != s.data[it] }) "Loadout diubah" else "", if (slots > 0) "Item Box: $slots slot berubah" else "",
                     if (pouch > 0) "Pouch: $pouch slot berubah" else "")
                     .filter { it.isNotEmpty() }.joinToString("\n")
                 AlertDialog(

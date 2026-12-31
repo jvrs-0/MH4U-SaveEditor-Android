@@ -16,6 +16,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.alpha
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.unit.sp
@@ -38,6 +39,13 @@ import androidx.core.view.WindowInsetsControllerCompat
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Gambar sampai tepi layar, termasuk area notch.
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        window.statusBarColor = android.graphics.Color.TRANSPARENT
+        window.navigationBarColor = android.graphics.Color.TRANSPARENT
+        if (android.os.Build.VERSION.SDK_INT >= 28) window.attributes = window.attributes.apply {
+            layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        }
         setContent {
             val colors = darkColorScheme(
                 primary = Accent, onPrimary = Navy, background = Navy, onBackground = Ink,
@@ -140,39 +148,64 @@ class MainActivity : ComponentActivity() {
         val tabs = listOf("👤" to "Profil", "🎒" to "Item", "🛡️" to "Equipment", "☰" to "Lainnya")
         fun openSave() = open.launch(arrayOf("*/*"))
 
-        Column(
-            Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF0E2C45), Navy)))
-                .statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("MH4U Save Editor", style = MaterialTheme.typography.headlineSmall, color = Accent)
-                    Text(if (save == null) "Monster Hunter 4 Ultimate · 3DS" else name, color = Muted)
-                }
-                OutlinedButton({ about = true }) { Text("⚙") }
+        val scroll = rememberScrollState()
+        LaunchedEffect(tab) { scroll.scrollTo(0) }
+        val loaded = save != null && work != null
+
+        Column(Modifier.fillMaxSize().drawBehind {
+            drawRect(Navy)
+            fun glow(color: Color, x: Float, y: Float) {
+                val c = Offset(size.width * x, size.height * y)
+                drawCircle(Brush.radialGradient(listOf(color, Color.Transparent), c, size.width), size.width, c)
             }
-            Button({ openSave() }, Modifier.fillMaxWidth(), enabled = !busy) { Text("📂 Buka Save") }
+            glow(Color(0xFF12607A), 0f, 0f)
+            glow(Color(0x99A35A1E), 1.05f, 0.27f)
+            glow(Color(0xAA12605C), 0.1f, 0.92f)
+        }.windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.displayCutout)
+            .only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).imePadding()) {
+        Column(
+            Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Text("MH4U", style = MaterialTheme.typography.headlineSmall)
+                    Text(if (save == null) "Editor save · 3DS" else name, color = Muted)
+                }
+                HeaderButton("📂", !busy) { openSave() }
+                HeaderButton("⚙") { about = true }
+            }
             if (busy || source != null || status.startsWith("Gagal") || status.startsWith("Bukan"))
                 Text(if (busy) "Memproses..." else status, color = Muted)
             val s = save
             val data = work
             if (s == null || data == null) {
-                Glass { Text("Buka user1, user2, atau user3 untuk membuka menu.", textAlign = TextAlign.Center) }
-            } else {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    tabs.forEachIndexed { index, (icon, label) ->
-                        Column(
-                            Modifier.weight(1f).clip(RoundedCornerShape(18.dp))
-                                .background(if (tab == index) Accent else Color.White.copy(alpha = 0.09f))
-                                .clickable { tab = index }.padding(vertical = 8.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Text(icon, fontSize = 22.sp)
-                            Text(label, fontSize = 11.sp, maxLines = 1, color = if (tab == index) Navy else Muted)
-                        }
+                Column(Modifier.fillMaxWidth().padding(vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("Monster Hunter 4 Ultimate", color = Muted)
+                    Text("SAVE EDITOR", fontSize = 34.sp, fontWeight = FontWeight.Black, color = Accent)
+                }
+                Glass {
+                    Text("Belum ada file yang dibuka", style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                    Text("Buka user1, user2, atau user3 untuk mulai mengedit profil, item, dan equipment.",
+                        color = Muted, textAlign = TextAlign.Center)
+                    Button({ openSave() }, Modifier.fillMaxWidth().height(52.dp), enabled = !busy) { Text("📂  Buka Save") }
+                }
+                Glass {
+                    Text("Fitur editor", Modifier.fillMaxWidth(), fontWeight = FontWeight.SemiBold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        listOf("👤" to "Profil & Zenny", "🎒" to "Item Box & pouch", "🛡️" to "Equipment & set")
+                            .forEach { (icon, label) ->
+                                Column(Modifier.weight(1f).height(104.dp).clip(RoundedCornerShape(18.dp))
+                                    .background(Color.White.copy(alpha = 0.08f)).padding(8.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                                    Text(icon, fontSize = 28.sp)
+                                    Text(label, fontSize = 12.sp, textAlign = TextAlign.Center)
+                                }
+                            }
                     }
                 }
+            } else {
                 fun edit(next: ByteArray) {
                     if (next.contentEquals(data)) return
                     history.add(data)
@@ -200,6 +233,19 @@ class MainActivity : ComponentActivity() {
                         enabled = !busy && backedUp && form.applyTo(data) != null) { Text("Timpa save asli") }
                 }
             }
+        }
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
+            .background(Color.White.copy(alpha = 0.09f)).navigationBarsPadding()) {
+            tabs.forEachIndexed { index, (icon, label) ->
+                val active = loaded && tab == index
+                Column(Modifier.weight(1f).clickable(enabled = loaded) { tab = index }.padding(bottom = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(Modifier.size(36.dp, 3.dp).background(if (active) Accent else Color.Transparent))
+                    Text(icon, Modifier.padding(top = 6.dp).alpha(if (loaded) 1f else 0.4f), fontSize = 20.sp)
+                    Text(label, fontSize = 11.sp, maxLines = 1, color = if (active) Accent else Muted)
+                }
+            }
+        }
         }
         save?.let { s ->
             if (confirm) {
@@ -230,6 +276,14 @@ class MainActivity : ComponentActivity() {
             }
         }
         if (about) SettingsDialog(full, { full = it; prefs.edit().putBoolean("full", it).apply() }) { about = false }
+    }
+
+    @Composable
+    private fun HeaderButton(icon: String, enabled: Boolean = true, onClick: () -> Unit) {
+        Box(Modifier.size(46.dp).clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.1f))
+            .clickable(enabled = enabled, onClick = onClick), contentAlignment = Alignment.Center) {
+            Text(icon, fontSize = 20.sp)
+        }
     }
 
     @Composable

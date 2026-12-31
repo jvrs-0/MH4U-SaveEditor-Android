@@ -5,8 +5,6 @@ import androidx.compose.material3.*
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.ui.Alignment
@@ -140,6 +138,7 @@ private fun SetList(d: ByteArray, all: List<List<String>>, onChange: (ByteArray)
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun EquipTab(d: ByteArray, onChange: (ByteArray) -> Unit) {
     var selected by remember { mutableIntStateOf(-1) }
@@ -194,11 +193,12 @@ fun EquipTab(d: ByteArray, onChange: (ByteArray) -> Unit) {
         return
     }
     val types = GROUPS.getOrNull(group)?.second.orEmpty()
-    ScrollableTabRow(group, edgePadding = 0.dp) {
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         (GROUPS.map { it.first } + "Dipakai" + "Set").forEachIndexed { i, title ->
-            Tab(group == i, { group = i; filter = 0; page = 0 }, text = { Text(title) })
+            FilterChip(group == i, { group = i; filter = 0; page = 0 }, label = { Text(title) })
         }
     }
+    HorizontalDivider()
     if (group == 3) {
         listOf("Senjata" to 0, "Head" to 5, "Chest" to 1, "Arms" to 2, "Waist" to 3, "Legs" to 4, "Talisman" to 6).forEach { (title, w) ->
             val options = List(Equip.SLOTS) {
@@ -213,11 +213,10 @@ fun EquipTab(d: ByteArray, onChange: (ByteArray) -> Unit) {
         SetList(d, all, onChange)
         return
     }
-    if (types.size > 1) Row(Modifier.horizontalScroll(rememberScrollState())) {
+    if (types.size > 1) FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         FilterChip(filter == 0, { filter = 0; page = 0 }, label = { Text("Semua") })
         types.forEach { t ->
-            FilterChip(filter == t, { filter = t; page = 0 }, label = { Text(TYPES[t]) }, leadingIcon = { Ikon(t) },
-                modifier = Modifier.padding(start = 6.dp))
+            FilterChip(filter == t, { filter = t; page = 0 }, label = { Text(TYPES[t]) }, leadingIcon = { Ikon(t) })
         }
     }
     val used = (0 until Equip.SLOTS).filter { val t = Equip.type(d, it); t in types && (filter == 0 || t == filter) }

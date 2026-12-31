@@ -77,3 +77,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## Cheats (assets/cheats)
+
+GPL-3.0-or-later (assets/cheats/LICENSE-GPL-3.0.txt). FORT42: Infinite Health / Stamina. khorne-hub, 4u-native (GPL-3.0): source used for most other cheats.

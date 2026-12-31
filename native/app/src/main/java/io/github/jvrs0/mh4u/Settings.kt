@@ -1,6 +1,7 @@
 package io.github.jvrs0.mh4u
 
 import android.content.Context
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
 import androidx.compose.foundation.layout.*
@@ -40,6 +41,17 @@ fun SettingsDialog(full: Boolean, onFull: (Boolean) -> Unit, close: () -> Unit) 
             }
         }
     }
+    val cheats = rememberLauncherForActivityResult(CreateDocument("text/plain")) { uri ->
+        if (uri != null) {
+            val ok = runCatching {
+                val name = "cheats/mh4u_cheats_v1.3.0_${if (english) "en" else "id"}.txt"
+                context.assets.open(name).use { input ->
+                    context.contentResolver.openOutputStream(uri, "wt")!!.use { input.copyTo(it) }
+                }
+            }.isSuccess
+            Toast.makeText(context, if (ok) tx("File cheat disimpan", "Cheat file saved") else tx("Gagal menyimpan", "Save failed"), Toast.LENGTH_SHORT).show()
+        }
+    }
     val version = remember { context.packageManager.getPackageInfo(context.packageName, 0).versionName }
     AlertDialog(onDismissRequest = close, title = { Text(tx("Pengaturan", "Settings")) },
         confirmButton = { TextButton(close) { Text(tx("Tutup", "Close")) } },
@@ -60,6 +72,11 @@ fun SettingsDialog(full: Boolean, onFull: (Boolean) -> Unit, close: () -> Unit) 
                 Text(tx("Backup dibuat otomatis saat file dibuka. 20 terbaru disimpan ($count tersimpan).", "A backup is made when a file is opened. The latest 20 are kept ($count stored)."))
                 OutlinedButton({ export.launch("mh4u-backup.zip") }, enabled = count > 0) { Text(tx("Ekspor semua backup (ZIP)", "Export all backups (ZIP)")) }
                 TextButton({ Backups.list(context).forEach { it.delete() }; count = 0 }, enabled = count > 0) { Text(tx("Hapus semua backup", "Delete all backups")) }
+                HorizontalDivider()
+                Text(tx("Cheat untuk MH4U USA 1.3.0 (3DS, Azahar, port 4u-native). Hanya untuk solo, backup save dulu. Sebagian belum dites atau eksperimental.",
+                    "Cheats for MH4U USA 1.3.0 (3DS, Azahar, 4u-native port). Solo play only, back up your save first. Some are untested or experimental."))
+                OutlinedButton({ cheats.launch("0004000000126300.txt") }) { Text(tx("Unduh file cheat", "Download cheat file")) }
+                Text(tx("Kredit cheat: FORT42, khorne-hub (4u-native). Lisensi GPL-3.0.", "Cheat credits: FORT42, khorne-hub (4u-native). GPL-3.0 license."))
                 HorizontalDivider()
                 Text("MH4U Save Editor $version\nOleh jvrs-0. Format save: mh4edit (Rokumaehn, MIT). Data: MH4U Database (MIT).\n" +
                     "Proyek penggemar, tidak berafiliasi dengan Capcom.")

@@ -12,7 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 
-private val TYPES = listOf("Kosong", "Chest", "Arms", "Waist", "Legs", "Head", "Talisman", "Great Sword",
+private val TYPES get() = listOf(tx("Kosong", "Empty"), "Chest", "Arms", "Waist", "Legs", "Head", "Talisman", "Great Sword",
     "Sword & Shield", "Hammer", "Lance", "Light Bowgun", "Heavy Bowgun", "Long Sword", "Switch Axe",
     "Gunlance", "Bow", "Dual Blades", "Hunting Horn", "Insect Glaive", "Charge Blade")
 
@@ -87,10 +87,10 @@ private fun Picker(label: String, list: List<String>, id: Int, onPick: (Int) -> 
     }
     HorizontalDivider()
     if (open) AlertDialog(onDismissRequest = { open = false }, title = { Text(label) },
-        confirmButton = { TextButton({ open = false }) { Text("Tutup") } },
+        confirmButton = { TextButton({ open = false }) { Text(tx("Tutup", "Close")) } },
         text = {
             Column {
-                Field("Cari nama", q) { q = it }
+                Field(tx("Cari nama", "Search name"), q) { q = it }
                 val found = list.indices.filter { list[it].isNotEmpty() && list[it].contains(q, true) }
                 LazyColumn(Modifier.heightIn(max = 360.dp)) {
                     items(found) { Text(list[it], Modifier.fillMaxWidth().clickable { onPick(it); open = false }.padding(vertical = 12.dp)) }
@@ -99,7 +99,7 @@ private fun Picker(label: String, list: List<String>, id: Int, onPick: (Int) -> 
         })
 }
 
-private val GROUPS = listOf("Armor" to listOf(1, 2, 3, 4, 5), "Senjata" to (7..20).toList(), "Talisman" to listOf(6))
+private val GROUPS get() = listOf("Armor" to listOf(1, 2, 3, 4, 5), tx("Senjata", "Weapons") to (7..20).toList(), "Talisman" to listOf(6))
 
 @Composable
 private fun SetList(d: ByteArray, all: List<List<String>>, onChange: (ByteArray) -> Unit) {
@@ -110,9 +110,9 @@ private fun SetList(d: ByteArray, all: List<List<String>>, onChange: (ByteArray)
     fun title(s: List<String>) = s[0] + when (s[1]) { "B" -> " (Blademaster)"; "G" -> " (Gunner)"; else -> "" }
     fun pieces(s: List<String>) = listOf(5, 1, 2, 3, 4).zip(s.drop(2).map { it.toInt() })
         .filter { it.second > 0 }.map { (t, id) -> all[t - 1].getOrNull(id) ?: "ID $id" }
-    Field("Cari set atau nama armor", q) { q = it }
+    Field(tx("Cari set atau nama armor", "Search set or armor name"), q) { q = it }
     val found = sets.filter { s -> title(s).contains(q, true) || pieces(s).any { it.contains(q, true) } }
-    Text(info.ifEmpty { "${found.size} set" + if (found.size > 40) ", tampil 40" else "" })
+    Text(info.ifEmpty { tx("${found.size} set", "${found.size} sets") + if (found.size > 40) tx(", tampil 40", ", showing 40") else "" })
     found.take(40).forEach { s ->
         Column(Modifier.fillMaxWidth().clickable { chosen = s }.padding(vertical = 10.dp)) {
             Text(title(s))
@@ -124,13 +124,13 @@ private fun SetList(d: ByteArray, all: List<List<String>>, onChange: (ByteArray)
         fun add(wear: Boolean) {
             val next = Equip.addSet(d, s.drop(2).map { it.toInt() }, wear)
             if (next != null) onChange(next)
-            info = if (next != null) "${title(s)} ditambahkan" else "Slot kosong tidak cukup"
+            info = if (next != null) tx("${title(s)} ditambahkan", "${title(s)} added") else tx("Slot kosong tidak cukup", "Not enough empty slots")
             chosen = null
         }
         AlertDialog(onDismissRequest = { chosen = null }, title = { Text(title(s)) },
             text = { Text(pieces(s).joinToString("\n")) },
-            confirmButton = { TextButton({ add(true) }) { Text("Tambah & pakai") } },
-            dismissButton = { TextButton({ add(false) }) { Text("Tambah saja") } })
+            confirmButton = { TextButton({ add(true) }) { Text(tx("Tambah & pakai", "Add & equip")) } },
+            dismissButton = { TextButton({ add(false) }) { Text(tx("Tambah saja", "Add only")) } })
     }
 }
 
@@ -146,7 +146,7 @@ fun EquipTab(d: ByteArray, onChange: (ByteArray) -> Unit) {
     val skills = names("skills")
     fun label(i: Int): String {
         val t = Equip.type(d, i)
-        if (t !in 1..20) return "${i + 1}. kosong"
+        if (t !in 1..20) return tx("${i + 1}. kosong", "${i + 1}. empty")
         val id = Codec.u16(d, Equip.at(i) + 2)
         return "${i + 1}. ${all[t - 1].getOrNull(id) ?: "ID $id"} (${TYPES[t]})"
     }
@@ -154,11 +154,11 @@ fun EquipTab(d: ByteArray, onChange: (ByteArray) -> Unit) {
     if (selected >= 0) {
         val p = Equip.at(selected)
         val t = Equip.type(d, selected)
-        TextButton({ selected = -1 }) { Text("← Daftar") }
+        TextButton({ selected = -1 }) { Text(tx("← Daftar", "← List")) }
         Row(verticalAlignment = Alignment.CenterVertically) { Ikon(t); Text(label(selected), Modifier.padding(start = 8.dp)) }
-        Picker("Jenis", TYPES, t) { onChange(Equip.set(d, selected, it, 1)) }
+        Picker(tx("Jenis", "Type"), TYPES, t) { onChange(Equip.set(d, selected, it, 1)) }
         if (t !in 1..20) return
-        Picker("Nama", all[t - 1], Codec.u16(d, p + 2)) { onChange(Equip.set(d, selected, t, it)) }
+        Picker(tx("Nama", "Name"), all[t - 1], Codec.u16(d, p + 2)) { onChange(Equip.set(d, selected, t, it)) }
         // jewel: bit 15 (terkunci) dipertahankan
         (0..2).forEach { j ->
             val raw = Codec.u16(d, p + 6 + j * 2)
@@ -166,13 +166,13 @@ fun EquipTab(d: ByteArray, onChange: (ByteArray) -> Unit) {
         }
         fun byteAt(o: Int, v: Int) = d.clone().also { it[p + o] = v.toByte() }
         if (t == 6) {
-            Picker("Jumlah slot", listOf("0", "1", "2", "3"), d[p + 1].toInt()) { onChange(byteAt(1, it)) }
+            Picker(tx("Jumlah slot", "Slot count"), listOf("0", "1", "2", "3"), d[p + 1].toInt()) { onChange(byteAt(1, it)) }
             listOf(12, 16).forEachIndexed { n, o ->
                 Picker("Skill ${n + 1}", skills, Codec.u16(d, p + o)) { onChange(Equip.put(d, p + o, it)) }
                 val points = Codec.u16(d, p + o + 2).toShort().toInt()
                 Row {
                     TextButton({ onChange(Equip.put(d, p + o + 2, points - 1)) }) { Text("−") }
-                    Text("Poin $points", Modifier.padding(12.dp))
+                    Text(tx("Poin $points", "Points $points"), Modifier.padding(12.dp))
                     TextButton({ onChange(Equip.put(d, p + o + 2, points + 1)) }) { Text("+") }
                 }
             }
@@ -185,18 +185,18 @@ fun EquipTab(d: ByteArray, onChange: (ByteArray) -> Unit) {
                 TextButton({ if (v < 255) onChange(byteAt(1, v + 1)) }) { Text("+") }
             }
         }
-        TextButton({ onChange(Equip.set(d, selected, 0, 0)); selected = -1 }) { Text("Hapus equipment") }
+        TextButton({ onChange(Equip.set(d, selected, 0, 0)); selected = -1 }) { Text(tx("Hapus equipment", "Delete equipment")) }
         return
     }
     val types = GROUPS.getOrNull(group)?.second.orEmpty()
     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        (GROUPS.map { it.first } + "Dipakai" + "Set").forEachIndexed { i, title ->
-            FilterChip(group == i, { group = i; filter = 0; page = 0 }, label = { Text(title) })
+        (GROUPS.map { it.first } + tx("Dipakai", "Equipped") + "Set").forEachIndexed { i, title ->
+            Pill(group == i, { group = i; filter = 0; page = 0 }, label = { Text(title) })
         }
     }
     HorizontalDivider()
     if (group == 3) {
-        listOf("Senjata" to 0, "Head" to 5, "Chest" to 1, "Arms" to 2, "Waist" to 3, "Legs" to 4, "Talisman" to 6).forEach { (title, w) ->
+        listOf(tx("Senjata", "Weapons") to 0, "Head" to 5, "Chest" to 1, "Arms" to 2, "Waist" to 3, "Legs" to 4, "Talisman" to 6).forEach { (title, w) ->
             val options = List(Equip.SLOTS) {
                 val t = Equip.type(d, it)
                 if (if (w == 0) t in 7..20 else t == w) label(it) else ""
@@ -210,9 +210,9 @@ fun EquipTab(d: ByteArray, onChange: (ByteArray) -> Unit) {
         return
     }
     if (types.size > 1) FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        FilterChip(filter == 0, { filter = 0; page = 0 }, label = { Text("Semua") })
+        Pill(filter == 0, { filter = 0; page = 0 }, label = { Text(tx("Semua", "All")) })
         types.forEach { t ->
-            FilterChip(filter == t, { filter = t; page = 0 }, label = { Text(TYPES[t]) }, leadingIcon = { Ikon(t) })
+            Pill(filter == t, { filter = t; page = 0 }, label = { Text(TYPES[t]) }, leadingIcon = { Ikon(t) })
         }
     }
     val used = (0 until Equip.SLOTS).filter { val t = Equip.type(d, it); t in types && (filter == 0 || t == filter) }
@@ -221,8 +221,8 @@ fun EquipTab(d: ByteArray, onChange: (ByteArray) -> Unit) {
     Button({
         val free = (0 until Equip.SLOTS).firstOrNull { Equip.type(d, it) == 0 }
         if (free != null) { onChange(Equip.set(d, free, if (filter == 0) types[0] else filter, 1)); selected = free }
-    }, Modifier.fillMaxWidth()) { Text("+ Tambah") }
-    Text("${used.size} equipment · halaman ${page + 1}/$pages")
+    }, Modifier.fillMaxWidth()) { Text(tx("+ Tambah", "+ Add")) }
+    Text(tx("${used.size} equipment · halaman ${page + 1}/$pages", "${used.size} equipment · page ${page + 1}/$pages"))
     used.drop(page * 30).take(30).forEach { i ->
         val t = Equip.type(d, i)
         val id = Codec.u16(d, Equip.at(i) + 2)
@@ -236,7 +236,7 @@ fun EquipTab(d: ByteArray, onChange: (ByteArray) -> Unit) {
         HorizontalDivider()
     }
     Row {
-        TextButton({ page-- }, enabled = page > 0) { Text("Sebelumnya") }
-        TextButton({ page++ }, enabled = page + 1 < pages) { Text("Berikutnya") }
+        TextButton({ page-- }, enabled = page > 0) { Text(tx("Sebelumnya", "Previous")) }
+        TextButton({ page++ }, enabled = page + 1 < pages) { Text(tx("Berikutnya", "Next")) }
     }
 }

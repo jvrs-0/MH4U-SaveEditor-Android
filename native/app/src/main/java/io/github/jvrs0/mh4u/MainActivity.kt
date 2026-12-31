@@ -30,6 +30,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.*
 import androidx.core.view.WindowCompat
@@ -46,6 +47,7 @@ class MainActivity : ComponentActivity() {
         if (android.os.Build.VERSION.SDK_INT >= 28) window.attributes = window.attributes.apply {
             layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
         }
+        english = getSharedPreferences("app", MODE_PRIVATE).getBoolean("en", false)
         setContent {
             val colors = darkColorScheme(
                 primary = Accent, onPrimary = Navy, background = Navy, onBackground = Ink,
@@ -60,7 +62,7 @@ class MainActivity : ComponentActivity() {
         var save by remember { mutableStateOf<Codec.Save?>(null) }
         var raw by remember { mutableStateOf<ByteArray?>(null) }
         var name by remember { mutableStateOf("user1") }
-        var status by remember { mutableStateOf("Pilih file user1, user2, atau user3.") }
+        var status by remember { mutableStateOf(tx("Pilih file user1, user2, atau user3.", "Choose user1, user2, or user3.")) }
         var source by remember { mutableStateOf<Uri?>(null) }
         var backedUp by remember { mutableStateOf(false) }
         var busy by remember { mutableStateOf(false) }
@@ -86,7 +88,7 @@ class MainActivity : ComponentActivity() {
         fun task(block: suspend () -> Unit) {
             busy = true
             scope.launch {
-                try { block() } catch (e: Exception) { status = "Gagal: ${e.message}" }
+                try { block() } catch (e: Exception) { status = tx("Gagal: ${e.message}", "Failed: ${e.message}") }
                 busy = false
             }
         }
@@ -116,36 +118,36 @@ class MainActivity : ComponentActivity() {
                 save = decoded
                 work = decoded?.data
                 decoded?.let { form = Profile.read(it.data) }
-                status = if (decoded == null) "Bukan save userX MH4U, atau checksum tidak cocok."
-                    else "Berhasil dibaca. Buat backup dulu."
+                status = if (decoded == null) tx("Bukan save userX MH4U, atau checksum tidak cocok.", "Not an MH4U userX save, or checksum mismatch.")
+                    else tx("Berhasil dibaca. Buat backup dulu.", "Loaded. Make a backup first.")
             }
         }
         val backup = rememberLauncherForActivityResult(CreateDocument("application/octet-stream")) { uri ->
             if (uri != null) task {
-                val original = raw ?: error("buka ulang save")
-                check(withContext(Dispatchers.IO) { writeVerified(uri, original) }) { "backup tidak cocok" }
+                val original = raw ?: error(tx("buka ulang save", "reopen the save"))
+                check(withContext(Dispatchers.IO) { writeVerified(uri, original) }) { tx("backup tidak cocok", "backup does not match") }
                 backedUp = true
-                status = "Backup tersimpan dan terverifikasi."
+                status = tx("Backup tersimpan dan terverifikasi.", "Backup saved and verified.")
             }
         }
         fun overwrite() = task {
-            val target = source ?: error("buka ulang save")
-            val current = save ?: error("buka ulang save")
-            val data = Equip.syncWorn(form.applyTo(work ?: current.data) ?: error("isian tidak valid"))
+            val target = source ?: error(tx("buka ulang save", "reopen the save"))
+            val current = save ?: error(tx("buka ulang save", "reopen the save"))
+            val data = Equip.syncWorn(form.applyTo(work ?: current.data) ?: error(tx("isian tidak valid", "invalid input")))
             val next = Codec.Save(data, current.tail, current.mode, current.key)
             val (ok, same) = withContext(Dispatchers.IO) {
                 val out = Codec.encrypt(next)
                 writeVerified(target, out) to out.contentEquals(raw)
             }
-            check(ok) { "verifikasi gagal, pulihkan dari file backup" }
+            check(ok) { tx("verifikasi gagal, pulihkan dari file backup", "verification failed, restore from your backup") }
             save = next
             form = Profile.read(data)
             work = data
             history.clear()
-            status = "Tersimpan. Identik dengan file asli: " + if (same) "ya." else "tidak."
+            status = tx("Tersimpan. Identik dengan file asli: ", "Saved. Identical to original file: ") + if (same) tx("ya.", "yes.") else tx("tidak.", "no.")
         }
 
-        val tabs = listOf("👤" to "Profil", "🎒" to "Item", "🛡️" to "Equipment", "☰" to "Lainnya")
+        val tabs = listOf(3 to tx("Profil", "Profile"), 4 to "Item", 5 to "Equipment", 6 to tx("Lainnya", "More"))
         fun openSave() = open.launch(arrayOf("*/*"))
 
         val scroll = rememberScrollState()
@@ -169,14 +171,21 @@ class MainActivity : ComponentActivity() {
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Column(Modifier.weight(1f)) {
-                    Text("MH4U", style = MaterialTheme.typography.headlineSmall)
-                    Text(if (save == null) "Editor save · 3DS" else name, color = Muted)
+                    Text("MH4U", style = MaterialTheme.typography.headlineMedium)
+                    Text(if (save == null) "3DS · Save editor" else "3DS · $name · " +
+                        if (backedUp) tx("Backup dibuat", "Backup saved") else tx("Belum backup", "No backup yet"),
+                        color = Muted, fontSize = 13.sp)
                 }
-                HeaderButton("📂", !busy) { openSave() }
-                HeaderButton("⚙") { about = true }
+                HeaderButton(0, !busy) { openSave() }
+                HeaderButton(1, !busy && save != null, backedUp) {
+                    val d = work
+                    if (!backedUp) backup.launch("$name.bak")
+                    else if (d != null && form.applyTo(d) != null) confirm = true
+                }
+                HeaderButton(2) { about = true }
             }
             if (busy || source != null || status.startsWith("Gagal") || status.startsWith("Bukan"))
-                Text(if (busy) "Memproses..." else status, color = Muted)
+                Text(if (busy) tx("Memproses...", "Processing...") else status, color = Muted)
             val s = save
             val data = work
             if (s == null || data == null) {
@@ -185,16 +194,16 @@ class MainActivity : ComponentActivity() {
                     Text("SAVE EDITOR", fontSize = 34.sp, fontWeight = FontWeight.Black, color = Accent)
                 }
                 Glass {
-                    Text("Belum ada file yang dibuka", style = MaterialTheme.typography.titleLarge,
+                    Text(tx("Belum ada file yang dibuka", "No file opened"), style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-                    Text("Buka user1, user2, atau user3 untuk mulai mengedit profil, item, dan equipment.",
+                    Text(tx("Buka user1, user2, atau user3 untuk mulai mengedit profil, item, dan equipment.", "Open user1, user2, or user3 to edit your profile, items, and equipment."),
                         color = Muted, textAlign = TextAlign.Center)
-                    Button({ openSave() }, Modifier.fillMaxWidth().height(52.dp), enabled = !busy) { Text("📂  Buka Save") }
+                    Button({ openSave() }, Modifier.fillMaxWidth().height(52.dp), enabled = !busy) { Text(tx("📂  Buka Save", "📂  Open Save")) }
                 }
                 Glass {
-                    Text("Fitur editor", Modifier.fillMaxWidth(), fontWeight = FontWeight.SemiBold)
+                    Text(tx("Fitur editor", "Editor features"), Modifier.fillMaxWidth(), fontWeight = FontWeight.SemiBold)
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        listOf("👤" to "Profil & Zenny", "🎒" to "Item Box & pouch", "🛡️" to "Equipment & set")
+                        listOf(3 to tx("Profil & Zenny", "Profile & Zenny"), "🎒" to "Item Box & pouch", "🛡️" to tx("Equipment & set", "Equipment & sets"))
                             .forEach { (icon, label) ->
                                 Column(Modifier.weight(1f).height(104.dp).clip(RoundedCornerShape(18.dp))
                                     .background(Color.White.copy(alpha = 0.08f)).padding(8.dp),
@@ -213,35 +222,37 @@ class MainActivity : ComponentActivity() {
                     work = next
                 }
                 // Bingkai diam, isinya yang digulir, jadi kapsul tidak terpotong.
-                Glass(Modifier.weight(1f), Modifier.fillMaxHeight().verticalScroll(scroll)) {
-                    if (tab == 0) {
-                        Field("Nama (maks 10)", form.name) { form = form.copy(name = it.take(10)) }
+                Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (tab == 0) Glass {
+                        Field(tx("Nama (maks 10)", "Name (max 10)"), form.name) { form = form.copy(name = it.take(10)) }
                         Field("Zenny", form.zenny, true) { form = form.copy(zenny = it) }
                         Field("HR (1-999)", form.hr, true) { form = form.copy(hr = it) }
                         Field("HR Points", form.hrp, true) { form = form.copy(hrp = it) }
-                        if (form.applyTo(data) == null) Text("Ada isian tidak valid.", color = Warn)
+                        if (form.applyTo(data) == null) Text(tx("Ada isian tidak valid.", "Some input is invalid."), color = Warn)
                     } else if (tab == 1) ItemTab(data, items) { edit(it) }
                     else if (tab == 2) EquipTab(data) { edit(it) }
-                    else OutlinedButton({ about = true }) { Text("Pengaturan") }
-                    HorizontalDivider()
+                    else OutlinedButton({ about = true }) { Text(tx("Pengaturan", "Settings")) }
+                    Glass {
                     OutlinedButton({ work = history.removeAt(history.lastIndex) }, Modifier.fillMaxWidth(),
-                        enabled = !busy && history.isNotEmpty()) { Text("↶ Urungkan") }
+                        enabled = !busy && history.isNotEmpty()) { Text(tx("↶ Urungkan", "↶ Undo")) }
                     OutlinedButton({ history.clear(); work = s.data; form = Profile.read(s.data) }, Modifier.fillMaxWidth(),
-                        enabled = !busy) { Text("Reset semua perubahan") }
-                    OutlinedButton({ backup.launch("$name.bak") }, Modifier.fillMaxWidth(), enabled = !busy) { Text("Simpan backup asli") }
+                        enabled = !busy) { Text(tx("Reset semua perubahan", "Reset all changes")) }
+                    OutlinedButton({ backup.launch("$name.bak") }, Modifier.fillMaxWidth(), enabled = !busy) { Text(tx("Simpan backup asli", "Save original backup")) }
                     Button({ confirm = true }, Modifier.fillMaxWidth(),
-                        enabled = !busy && backedUp && form.applyTo(data) != null) { Text("Timpa save asli") }
+                        enabled = !busy && backedUp && form.applyTo(data) != null) { Text(tx("Timpa save asli", "Overwrite original save")) }
+                    }
                 }
             }
         }
         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
-            .background(Color.White.copy(alpha = 0.09f)).navigationBarsPadding()) {
+            .background(Color.White.copy(alpha = 0.09f))
+            .border(1.dp, Color.White.copy(alpha = 0.3f), RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)).navigationBarsPadding()) {
             tabs.forEachIndexed { index, (icon, label) ->
                 val active = loaded && tab == index
                 Column(Modifier.weight(1f).clickable(enabled = loaded) { tab = index }.padding(bottom = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally) {
                     Box(Modifier.size(36.dp, 3.dp).background(if (active) Accent else Color.Transparent))
-                    Text(icon, Modifier.padding(top = 6.dp).alpha(if (loaded) 1f else 0.4f), fontSize = 20.sp)
+                    Ico(icon, if (active) Accent else Muted, Modifier.padding(top = 8.dp, bottom = 4.dp).alpha(if (loaded) 1f else 0.4f))
                     Text(label, fontSize = 11.sp, maxLines = 1, color = if (active) Accent else Muted)
                 }
             }
@@ -250,7 +261,7 @@ class MainActivity : ComponentActivity() {
         save?.let { s ->
             if (confirm) {
                 val old = Profile.read(s.data)
-                val changes = listOf("Nama" to (old.name to form.name), "Zenny" to (old.zenny to form.zenny),
+                val changes = listOf(tx("Nama", "Name") to (old.name to form.name), "Zenny" to (old.zenny to form.zenny),
                     "HR" to (old.hr to form.hr), "HR Points" to (old.hrp to form.hrp))
                     .filter { it.second.first != it.second.second }
                     .joinToString("\n") { "${it.first}: ${it.second.first} → ${it.second.second}" }
@@ -262,16 +273,16 @@ class MainActivity : ComponentActivity() {
                 val gear = (0 until Equip.SLOTS).count { i ->
                     (Equip.at(i) until Equip.at(i) + Equip.SIZE).any { data[it] != s.data[it] }
                 }
-                val summary = listOf(changes, if (gear > 0) "Equipment: $gear slot berubah" else "",
-                    if ((Equip.WORN until Equip.WORN + 14).any { data[it] != s.data[it] }) "Loadout diubah" else "", if (slots > 0) "Item Box: $slots slot berubah" else "",
-                    if (pouch > 0) "Pouch: $pouch slot berubah" else "")
+                val summary = listOf(changes, if (gear > 0) tx("Equipment: $gear slot berubah", "Equipment: $gear slots changed") else "",
+                    if ((Equip.WORN until Equip.WORN + 14).any { data[it] != s.data[it] }) tx("Loadout diubah", "Loadout changed") else "", if (slots > 0) tx("Item Box: $slots slot berubah", "Item Box: $slots slots changed") else "",
+                    if (pouch > 0) tx("Pouch: $pouch slot berubah", "Pouch: $pouch slots changed") else "")
                     .filter { it.isNotEmpty() }.joinToString("\n")
                 AlertDialog(
                     onDismissRequest = { confirm = false },
-                    title = { Text("Timpa save asli?") },
-                    text = { Text(summary.ifEmpty { "Tidak ada perubahan." }) },
-                    confirmButton = { TextButton({ confirm = false; overwrite() }) { Text("Timpa") } },
-                    dismissButton = { TextButton({ confirm = false }) { Text("Batal") } }
+                    title = { Text(tx("Timpa save asli?", "Overwrite original save?")) },
+                    text = { Text(summary.ifEmpty { tx("Tidak ada perubahan.", "No changes.") }) },
+                    confirmButton = { TextButton({ confirm = false; overwrite() }) { Text(tx("Timpa", "Overwrite")) } },
+                    dismissButton = { TextButton({ confirm = false }) { Text(tx("Batal", "Cancel")) } }
                 )
             }
         }
@@ -279,11 +290,13 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun HeaderButton(icon: String, enabled: Boolean = true, onClick: () -> Unit) {
-        Box(Modifier.size(46.dp).clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.1f))
-            .clickable(enabled = enabled, onClick = onClick), contentAlignment = Alignment.Center) {
-            Text(icon, fontSize = 20.sp)
-        }
+    private fun HeaderButton(icon: Int, enabled: Boolean = true, lit: Boolean = false, onClick: () -> Unit) {
+        val shape = RoundedCornerShape(16.dp)
+        Box(Modifier.size(48.dp).clip(shape)
+            .background(if (lit) Accent.copy(alpha = 0.2f) else Color.White.copy(alpha = 0.08f))
+            .border(1.dp, (if (lit) Accent else Color.White).copy(alpha = 0.4f), shape)
+            .clickable(enabled = enabled, onClick = onClick).alpha(if (enabled) 1f else 0.4f),
+            contentAlignment = Alignment.Center) { Ico(icon, Ink) }
     }
 
     @Composable

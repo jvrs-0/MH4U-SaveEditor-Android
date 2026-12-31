@@ -40,20 +40,30 @@ fun SettingsDialog(full: Boolean, onFull: (Boolean) -> Unit, close: () -> Unit) 
         }
     }
     val version = remember { context.packageManager.getPackageInfo(context.packageName, 0).versionName }
-    AlertDialog(onDismissRequest = close, title = { Text("Pengaturan") },
-        confirmButton = { TextButton(close) { Text("Tutup") } },
+    AlertDialog(onDismissRequest = close, title = { Text(tx("Pengaturan", "Settings")) },
+        confirmButton = { TextButton(close) { Text(tx("Tutup", "Close")) } },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                Row { Text("Layar penuh", Modifier.weight(1f)); Switch(full, onFull) }
+                Row { Text(tx("Layar penuh", "Full screen"), Modifier.weight(1f)); Switch(full, onFull) }
                 HorizontalDivider()
-                Text("Backup dibuat otomatis saat file dibuka. 20 terbaru disimpan ($count tersimpan).")
-                OutlinedButton({ export.launch("mh4u-backup.zip") }, enabled = count > 0) { Text("Ekspor semua backup (ZIP)") }
-                TextButton({ Backups.list(context).forEach { it.delete() }; count = 0 }, enabled = count > 0) { Text("Hapus semua backup") }
+                Text(tx("Bahasa", "Language"))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(false to "Indonesia", true to "English").forEach { (en, label) ->
+                        Pill(english == en, {
+                            english = en
+                            context.getSharedPreferences("app", Context.MODE_PRIVATE).edit().putBoolean("en", en).apply()
+                        }, label = { Text(label) })
+                    }
+                }
+                HorizontalDivider()
+                Text(tx("Backup dibuat otomatis saat file dibuka. 20 terbaru disimpan ($count tersimpan).", "A backup is made when a file is opened. The latest 20 are kept ($count stored)."))
+                OutlinedButton({ export.launch("mh4u-backup.zip") }, enabled = count > 0) { Text(tx("Ekspor semua backup (ZIP)", "Export all backups (ZIP)")) }
+                TextButton({ Backups.list(context).forEach { it.delete() }; count = 0 }, enabled = count > 0) { Text(tx("Hapus semua backup", "Delete all backups")) }
                 HorizontalDivider()
                 Text("MH4U Save Editor $version\nOleh jvrs-0. Format save: mh4edit (Rokumaehn, MIT). Data: MH4U Database (MIT).\n" +
                     "Proyek penggemar, tidak berafiliasi dengan Capcom.")
-                TextButton({ links.openUri("$REPO/releases/latest") }) { Text("Cek versi terbaru / unduh") }
-                TextButton({ links.openUri(REPO) }) { Text("Kode sumber di GitHub") }
+                TextButton({ links.openUri("$REPO/releases/latest") }) { Text(tx("Cek versi terbaru / unduh", "Check latest version / download")) }
+                TextButton({ links.openUri(REPO) }) { Text(tx("Kode sumber di GitHub", "Source code on GitHub")) }
             }
         })
 }

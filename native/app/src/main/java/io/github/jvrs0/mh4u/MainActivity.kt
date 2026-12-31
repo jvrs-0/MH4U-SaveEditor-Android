@@ -203,7 +203,7 @@ class MainActivity : ComponentActivity() {
                 Glass {
                     Text(tx("Fitur editor", "Editor features"), Modifier.fillMaxWidth(), fontWeight = FontWeight.SemiBold)
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        listOf(3 to tx("Profil & Zenny", "Profile & Zenny"), "🎒" to "Item Box & pouch", "🛡️" to tx("Equipment & set", "Equipment & sets"))
+                        listOf("👤" to tx("Profil & Zenny", "Profile & Zenny"), "🎒" to "Item Box & pouch", "🛡️" to tx("Equipment & set", "Equipment & sets"))
                             .forEach { (icon, label) ->
                                 Column(Modifier.weight(1f).height(104.dp).clip(RoundedCornerShape(18.dp))
                                     .background(Color.White.copy(alpha = 0.08f)).padding(8.dp),

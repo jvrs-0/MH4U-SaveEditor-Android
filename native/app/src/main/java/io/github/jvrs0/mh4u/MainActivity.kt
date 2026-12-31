@@ -31,6 +31,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.*
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -55,6 +58,13 @@ class MainActivity : ComponentActivity() {
         var busy by remember { mutableStateOf(false) }
         var tab by remember { mutableIntStateOf(0) }
         var about by remember { mutableStateOf(false) }
+        val prefs = remember { getSharedPreferences("app", MODE_PRIVATE) }
+        var full by remember { mutableStateOf(prefs.getBoolean("full", false)) }
+        LaunchedEffect(full) {
+            val bars = WindowCompat.getInsetsController(window, window.decorView)
+            bars.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            if (full) bars.hide(WindowInsetsCompat.Type.systemBars()) else bars.show(WindowInsetsCompat.Type.systemBars())
+        }
         var form by remember { mutableStateOf(Profile("", "", "", "")) }
         var confirm by remember { mutableStateOf(false) }
         var work by remember { mutableStateOf<ByteArray?>(null) }
@@ -93,6 +103,7 @@ class MainActivity : ComponentActivity() {
                 contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
                     ?.use { if (it.moveToFirst()) name = it.getString(0) }
                 source = uri
+                if (decoded != null) Backups.add(this@MainActivity, name, bytes)
                 raw = bytes
                 save = decoded
                 work = decoded?.data
@@ -112,7 +123,7 @@ class MainActivity : ComponentActivity() {
         fun overwrite() = task {
             val target = source ?: error("buka ulang save")
             val current = save ?: error("buka ulang save")
-            val data = form.applyTo(work ?: current.data) ?: error("isian tidak valid")
+            val data = Equip.syncWorn(form.applyTo(work ?: current.data) ?: error("isian tidak valid"))
             val next = Codec.Save(data, current.tail, current.mode, current.key)
             val (ok, same) = withContext(Dispatchers.IO) {
                 val out = Codec.encrypt(next)
@@ -139,7 +150,7 @@ class MainActivity : ComponentActivity() {
                     Text("MH4U Save Editor", style = MaterialTheme.typography.headlineSmall, color = Accent)
                     Text(if (save == null) "Monster Hunter 4 Ultimate · 3DS" else name, color = Muted)
                 }
-                OutlinedButton({ about = true }) { Text("ⓘ") }
+                OutlinedButton({ about = true }) { Text("⚙") }
             }
             Button({ openSave() }, Modifier.fillMaxWidth(), enabled = !busy) { Text("📂 Buka Save") }
             if (busy || source != null || status.startsWith("Gagal") || status.startsWith("Bukan"))
@@ -176,11 +187,12 @@ class MainActivity : ComponentActivity() {
                         Field("HR Points", form.hrp, true) { form = form.copy(hrp = it) }
                         if (form.applyTo(data) == null) Text("Ada isian tidak valid.", color = Warn)
                     } else if (tab == 1) ItemTab(data, items) { edit(it) }
-                    else Text("${tabs[tab].second}: segera", color = Muted)
+                    else if (tab == 2) EquipTab(data) { edit(it) }
+                    else OutlinedButton({ about = true }) { Text("Pengaturan") }
                 }
                 Glass {
                     OutlinedButton({ work = history.removeAt(history.lastIndex) }, Modifier.fillMaxWidth(),
-                        enabled = !busy && history.isNotEmpty()) { Text("↶ Urungkan item") }
+                        enabled = !busy && history.isNotEmpty()) { Text("↶ Urungkan") }
                     OutlinedButton({ history.clear(); work = s.data; form = Profile.read(s.data) }, Modifier.fillMaxWidth(),
                         enabled = !busy) { Text("Reset semua perubahan") }
                     OutlinedButton({ backup.launch("$name.bak") }, Modifier.fillMaxWidth(), enabled = !busy) { Text("Simpan backup asli") }
@@ -201,7 +213,10 @@ class MainActivity : ComponentActivity() {
                 val pouch = ItemBox.POUCHES.sumOf { base ->
                     (0 until ItemBox.POUCH_SLOTS).count { ItemBox.slot(data, it, base) != ItemBox.slot(s.data, it, base) }
                 }
-                val summary = listOf(changes, if (slots > 0) "Item Box: $slots slot berubah" else "",
+                val gear = (0 until Equip.SLOTS).count { i ->
+                    (Equip.at(i) until Equip.at(i) + Equip.SIZE).any { data[it] != s.data[it] }
+                }
+                val summary = listOf(changes, if (gear > 0) "Equipment: $gear slot berubah" else "", if (slots > 0) "Item Box: $slots slot berubah" else "",
                     if (pouch > 0) "Pouch: $pouch slot berubah" else "")
                     .filter { it.isNotEmpty() }.joinToString("\n")
                 AlertDialog(
@@ -213,12 +228,7 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
-        if (about) AlertDialog(
-            onDismissRequest = { about = false },
-            confirmButton = { TextButton({ about = false }) { Text("Tutup") } },
-            title = { Text("MH4U Save Editor") },
-            text = { Text("Versi 0.6.0. Berdasarkan mh4edit dan MH4U Database (MIT).") }
-        )
+        if (about) SettingsDialog(full, { full = it; prefs.edit().putBoolean("full", it).apply() }) { about = false }
     }
 
     @Composable

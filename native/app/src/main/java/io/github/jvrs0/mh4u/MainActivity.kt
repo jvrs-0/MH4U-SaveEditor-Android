@@ -164,7 +164,7 @@ class MainActivity : ComponentActivity() {
         }.windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.displayCutout)
             .only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).imePadding()) {
         Column(
-            Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).padding(16.dp),
+            Modifier.weight(1f).fillMaxWidth().then(if (loaded) Modifier else Modifier.verticalScroll(scroll)).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -212,7 +212,8 @@ class MainActivity : ComponentActivity() {
                     if (history.size > 30) history.removeAt(0)
                     work = next
                 }
-                Glass {
+                // Bingkai diam, isinya yang digulir, jadi kapsul tidak terpotong.
+                Glass(Modifier.weight(1f), Modifier.fillMaxHeight().verticalScroll(scroll)) {
                     if (tab == 0) {
                         Field("Nama (maks 10)", form.name) { form = form.copy(name = it.take(10)) }
                         Field("Zenny", form.zenny, true) { form = form.copy(zenny = it) }
@@ -222,8 +223,7 @@ class MainActivity : ComponentActivity() {
                     } else if (tab == 1) ItemTab(data, items) { edit(it) }
                     else if (tab == 2) EquipTab(data) { edit(it) }
                     else OutlinedButton({ about = true }) { Text("Pengaturan") }
-                }
-                Glass {
+                    HorizontalDivider()
                     OutlinedButton({ work = history.removeAt(history.lastIndex) }, Modifier.fillMaxWidth(),
                         enabled = !busy && history.isNotEmpty()) { Text("↶ Urungkan") }
                     OutlinedButton({ history.clear(); work = s.data; form = Profile.read(s.data) }, Modifier.fillMaxWidth(),
@@ -287,10 +287,10 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun Glass(content: @Composable ColumnScope.() -> Unit) {
+    private fun Glass(modifier: Modifier = Modifier, inner: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
         val shape = RoundedCornerShape(24.dp)
         Card(
-            Modifier.fillMaxWidth(),
+            modifier.fillMaxWidth(),
             shape = shape,
             colors = CardDefaults.cardColors(containerColor = Color.Transparent, contentColor = Ink),
             border = BorderStroke(1.dp, Brush.linearGradient(listOf(
@@ -299,7 +299,7 @@ class MainActivity : ComponentActivity() {
             Column(
                 Modifier.fillMaxWidth()
                     .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.18f), Color.White.copy(alpha = 0.05f))))
-                    .padding(12.dp),
+                    .then(inner).padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally, content = content)
         }

@@ -2,13 +2,11 @@ package io.github.jvrs0.mh4u
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
-import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -68,15 +66,13 @@ object Equip {
 @Composable
 private fun names(file: String): List<String> {
     val assets = LocalContext.current.assets
-    return remember(file) { assets.open("$file.txt").bufferedReader().readLines() }
+    return Cache.lines(assets, "$file.txt")
 }
 
 @Composable
 private fun Ikon(type: Int) {
     val assets = LocalContext.current.assets
-    val image = remember(type) {
-        runCatching { assets.open("eq/$type.png").use { BitmapFactory.decodeStream(it).asImageBitmap() } }.getOrNull()
-    }
+    val image = Cache.image(assets, "eq/$type.png")
     if (image != null) Image(image, null, Modifier.size(32.dp)) else Spacer(Modifier.size(32.dp))
 }
 

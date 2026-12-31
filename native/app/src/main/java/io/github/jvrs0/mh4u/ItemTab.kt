@@ -1,15 +1,11 @@
 package io.github.jvrs0.mh4u
 
-import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 
@@ -34,15 +30,14 @@ private val CATS = listOf("" to "Semua", "k" to "Konsumsi", "a" to "Amunisi", "m
 @Composable
 private fun ItemIcon(name: String) {
     val assets = LocalContext.current.assets
-    val image = remember(name) {
-        runCatching { assets.open("icons/$name.webp").use { BitmapFactory.decodeStream(it).asImageBitmap() } }.getOrNull()
-    }
+    val image = Cache.image(assets, "icons/$name.webp")
     if (image != null) Image(image, null, Modifier.size(28.dp)) else Spacer(Modifier.size(28.dp))
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Chips(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
-    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         options.forEachIndexed { i, label -> FilterChip(selected == i, { onSelect(i) }, label = { Text(label) }) }
     }
 }
@@ -110,8 +105,8 @@ fun ItemTab(d: ByteArray, items: ItemData, onChange: (ByteArray) -> Unit) {
             }, Modifier.fillMaxWidth()) { Text(label) }
         }
         val owned = ItemBox.read(d).filter { inCat(it.id) && items.name(it.id).contains(q, true) }
-        Text("${owned.size} slot terisi" + if (owned.size > 50) " (tampil 50)" else "")
-        owned.take(50).forEach { Line(it, "${items.name(it.id)} × ${it.count}", false, ItemBox.START) }
+        Text("${owned.size} slot terisi" + if (owned.size > 50) " (tampil 30)" else "")
+        owned.take(30).forEach { Line(it, "${items.name(it.id)} × ${it.count}", false, ItemBox.START) }
         TextButton({ confirm = "Kosongkan Item Box?" to { onChange(ItemBox.clearBox(d)) } }) { Text("Kosongkan Item Box") }
     } else {
         val base = ItemBox.POUCHES[page - 1]

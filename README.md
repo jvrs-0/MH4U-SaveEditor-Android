@@ -15,7 +15,7 @@ Unofficial save editor and database for Monster Hunter 4 Ultimate (3DS). Everyth
 - **Database:** monsters, weapons, armor, quests, items, combining, locations, decorations, skills, Wyporium Trade
 - **Languages:** English and Indonesian
 
-**Android app (in development):** [Download APK](https://github.com/jvrs-0/MH4U-SaveEditor-Android/releases) · source on the [`native`](../../tree/native) branch.
+**Android app (0.12.0):** [Download APK](https://github.com/jvrs-0/MH4U-SaveEditor-Android/releases/latest) · source on the [`native`](../../tree/native) branch.
 
 ## How to use
 

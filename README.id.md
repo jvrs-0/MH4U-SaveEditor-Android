@@ -15,7 +15,7 @@ Save editor dan database tidak resmi untuk Monster Hunter 4 Ultimate (3DS). Semu
 - **Database:** monster, senjata, armor, quest, item, kombinasi, lokasi, dekorasi, skill, Wyporium Trade
 - **Bahasa:** Indonesia dan Inggris
 
-**Aplikasi Android (masih dikembangkan):** [Unduh APK](https://github.com/jvrs-0/MH4U-SaveEditor-Android/releases) · kode sumber di branch [`native`](../../tree/native).
+**Aplikasi Android (0.12.0):** [Unduh APK](https://github.com/jvrs-0/MH4U-SaveEditor-Android/releases/latest) · kode sumber di branch [`native`](../../tree/native).
 
 ## Cara pakai
 

@@ -2,6 +2,15 @@ package io.github.jvrs0.mh4u
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -49,27 +58,46 @@ private fun names(file: String): List<String> {
     return remember(file) { assets.open("$file.txt").bufferedReader().readLines() }
 }
 
-/** Tombol berisi nama saat ini; ketuk untuk mencari dan memilih. */
+@Composable
+private fun Ikon(type: Int) {
+    val assets = LocalContext.current.assets
+    val image = remember(type) {
+        runCatching { assets.open("eq/$type.png").use { BitmapFactory.decodeStream(it).asImageBitmap() } }.getOrNull()
+    }
+    if (image != null) Image(image, null, Modifier.size(32.dp)) else Spacer(Modifier.size(32.dp))
+}
+
+/** Isian ringkas; pencarian dibuka di jendela tersendiri. */
 @Composable
 private fun Picker(label: String, list: List<String>, id: Int, onPick: (Int) -> Unit) {
     var open by remember { mutableStateOf(false) }
     var q by remember { mutableStateOf("") }
-    OutlinedButton({ open = !open; q = "" }, Modifier.fillMaxWidth()) {
-        Text("$label: ${list.getOrNull(id)?.ifEmpty { null } ?: "ID $id"}")
+    Row(Modifier.fillMaxWidth().clickable { open = true; q = "" }.padding(vertical = 10.dp)) {
+        Text(label, Modifier.weight(1f))
+        Text(list.getOrNull(id)?.ifEmpty { null } ?: "ID $id", Modifier.weight(2f), color = MaterialTheme.colorScheme.primary)
     }
-    if (open) {
-        Field("Cari nama", q) { q = it }
-        list.indices.asSequence().filter { list[it].isNotEmpty() && list[it].contains(q, true) }.take(8).forEach {
-            TextButton({ onPick(it); open = false }) { Text(list[it]) }
-        }
-    }
+    HorizontalDivider()
+    if (open) AlertDialog(onDismissRequest = { open = false }, title = { Text(label) },
+        confirmButton = { TextButton({ open = false }) { Text("Tutup") } },
+        text = {
+            Column {
+                Field("Cari nama", q) { q = it }
+                val found = list.indices.filter { list[it].isNotEmpty() && list[it].contains(q, true) }
+                LazyColumn(Modifier.heightIn(max = 360.dp)) {
+                    items(found) { Text(list[it], Modifier.fillMaxWidth().clickable { onPick(it); open = false }.padding(vertical = 12.dp)) }
+                }
+            }
+        })
 }
+
+private val GROUPS = listOf("Armor" to listOf(1, 2, 3, 4, 5), "Senjata" to (7..20).toList(), "Talisman" to listOf(6))
 
 @Composable
 fun EquipTab(d: ByteArray, onChange: (ByteArray) -> Unit) {
     var selected by remember { mutableIntStateOf(-1) }
     var filter by remember { mutableIntStateOf(0) }
     var page by remember { mutableIntStateOf(0) }
+    var group by remember { mutableIntStateOf(0) }
     val all = (1..20).map { names("e$it") }
     val jewels = names("jewels")
     val skills = names("skills")
@@ -84,7 +112,7 @@ fun EquipTab(d: ByteArray, onChange: (ByteArray) -> Unit) {
         val p = Equip.at(selected)
         val t = Equip.type(d, selected)
         TextButton({ selected = -1 }) { Text("← Daftar") }
-        Text(label(selected))
+        Row(verticalAlignment = Alignment.CenterVertically) { Ikon(t); Text(label(selected), Modifier.padding(start = 8.dp)) }
         Picker("Jenis", TYPES, t) { onChange(Equip.set(d, selected, it, 1)) }
         if (t !in 1..20) return
         Picker("Nama", all[t - 1], Codec.u16(d, p + 2)) { onChange(Equip.set(d, selected, t, it)) }
@@ -117,15 +145,39 @@ fun EquipTab(d: ByteArray, onChange: (ByteArray) -> Unit) {
         TextButton({ onChange(Equip.set(d, selected, 0, 0)); selected = -1 }) { Text("Hapus equipment") }
         return
     }
-    Picker("Filter jenis", listOf("Semua") + TYPES.drop(1), filter) { filter = it; page = 0 }
-    val used = (0 until Equip.SLOTS).filter { Equip.type(d, it) != 0 && (filter == 0 || Equip.type(d, it) == filter) }
-    Button({ selected = (0 until Equip.SLOTS).firstOrNull { Equip.type(d, it) == 0 } ?: -1 }, Modifier.fillMaxWidth()) {
-        Text("+ Tambah di slot kosong")
+    val types = GROUPS[group].second
+    TabRow(group) {
+        GROUPS.forEachIndexed { i, g -> Tab(group == i, { group = i; filter = 0; page = 0 }, text = { Text(g.first) }) }
     }
-    Text("${used.size} equipment · halaman ${page + 1}")
-    used.drop(page * 30).take(30).forEach { i -> OutlinedButton({ selected = i }, Modifier.fillMaxWidth()) { Text(label(i)) } }
+    if (types.size > 1) Row(Modifier.horizontalScroll(rememberScrollState())) {
+        FilterChip(filter == 0, { filter = 0; page = 0 }, label = { Text("Semua") })
+        types.forEach { t ->
+            FilterChip(filter == t, { filter = t; page = 0 }, label = { Text(TYPES[t]) }, leadingIcon = { Ikon(t) },
+                modifier = Modifier.padding(start = 6.dp))
+        }
+    }
+    val used = (0 until Equip.SLOTS).filter { val t = Equip.type(d, it); t in types && (filter == 0 || t == filter) }
+    val pages = maxOf(1, (used.size + 29) / 30)
+    if (page >= pages) page = pages - 1
+    Button({
+        val free = (0 until Equip.SLOTS).firstOrNull { Equip.type(d, it) == 0 }
+        if (free != null) { onChange(Equip.set(d, free, if (filter == 0) types[0] else filter, 1)); selected = free }
+    }, Modifier.fillMaxWidth()) { Text("+ Tambah") }
+    Text("${used.size} equipment · halaman ${page + 1}/$pages")
+    used.drop(page * 30).take(30).forEach { i ->
+        val t = Equip.type(d, i)
+        val id = Codec.u16(d, Equip.at(i) + 2)
+        Row(Modifier.fillMaxWidth().clickable { selected = i }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Ikon(t)
+            Column(Modifier.padding(start = 12.dp)) {
+                Text(all[t - 1].getOrNull(id) ?: "ID $id")
+                Text("Slot ${i + 1} · ${TYPES[t]}", style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        HorizontalDivider()
+    }
     Row {
         TextButton({ page-- }, enabled = page > 0) { Text("Sebelumnya") }
-        TextButton({ page++ }, enabled = (page + 1) * 30 < used.size) { Text("Berikutnya") }
+        TextButton({ page++ }, enabled = page + 1 < pages) { Text("Berikutnya") }
     }
 }
